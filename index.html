@@ -1129,54 +1129,42 @@ ${book.content}
     // LISEUSE INTERACTIVE SOUS FORME DE LIVRE (FLIPBOOK)
     // =========================================================================
     function paginateBookText(text, charsPerPage = 680) {
-      const paragraphs = text.split(/\s*/).map(p => p.trim()).filter(Boolean);
+      const paragraphs = text.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
       const pages = [];
       let currentChunk = '';
       let currentChapter = 'Introduction';
 
       for (const para of paragraphs) {
-        const chapterMatch = para.match(/^(chapitre\s+[^:]+|partie\s+[^:]+)/i);
+        const chapterMatch = para.match(/^(chapitre\s+[^\n:]+|partie\s+[^\n:]+)/i);
         if (chapterMatch && currentChunk.length > 120) {
           pages.push({ chapter: currentChapter, text: currentChunk.trim() });
           currentChunk = para;
           currentChapter = chapterMatch[0];
-          continue;}
+          continue;
         }
-        if function paginateBookText(text, charsPerPage = 680) {
-  const paragraphs = text.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-  const pages = [];
-  let currentChunk = '';
-  let currentChapter = 'Introduction';
+        if (chapterMatch) {
+          currentChapter = chapterMatch[0];
+        }
 
-  for (const para of paragraphs) {
-    const chapterMatch = para.match(/^(chapitre\s+[^:]+|partie\s+[^:]+)/i);
-    if (chapterMatch && currentChunk.length > 120) {
-      pages.push({ chapter: currentChapter, text: currentChunk.trim() });
-      currentChunk = para;
-      currentChapter = chapterMatch[0];
-      continue;
-    }
-    if (chapterMatch) {
-      currentChapter = chapterMatch[0];
-    }
-    if ((currentChunk + ' ' + para).length > charsPerPage && currentChunk.length > 0) {
-      pages.push({ chapter: currentChapter, text: currentChunk.trim() });
-      currentChunk = para;
-    } else {
-      currentChunk = currentChunk ? currentChunk + ' ' + para : para;
-    }
-  }
+        if ((currentChunk + '\n\n' + para).length > charsPerPage && currentChunk.length > 0) {
+          pages.push({ chapter: currentChapter, text: currentChunk.trim() });
+          currentChunk = para;
+        } else {
+          currentChunk = currentChunk ? currentChunk + '\n\n' + para : para;
+        }
+      }
 
-  if (currentChunk.trim()) {
-    pages.push({ chapter: currentChapter, text: currentChunk.trim() });
-  }
-  if (pages.length === 0) {
-    pages.push({ chapter: 'Livre', text: 'Contenu vide.' });
-  }
-  if (pages.length % 2 !== 0) {
-    pages.push({ chapter: 'Fin', text: '— Fin de l’ouvrage —' });
-  }
-  return pages;
+      if (currentChunk.trim()) {
+        pages.push({ chapter: currentChapter, text: currentChunk.trim() });
+      }
+
+      if (pages.length === 0) {
+        pages.push({ chapter: 'Livre', text: 'Contenu vide.' });
+      }
+      if (pages.length % 2 !== 0) {
+        pages.push({ chapter: 'Fin', text: '— Fin de l’ouvrage —' });
+      }
+      return pages;
     }
 
     function openFlipbook(bookId, direction = 0) {
@@ -1522,7 +1510,7 @@ ${book.content}
     }
 
     function escapeJs(str) {
-      return String(str || '').replace(/\/g, '\\').replace(/'/g, "\'");
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     }
 
     let toastTimer = null;
