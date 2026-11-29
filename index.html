@@ -1130,16 +1130,13 @@ ${book.content}
     // =========================================================================
     function paginateBookText(text, charsPerPage = 680) {
       const paragraphs = text.split(/
-\s*
-/).map(p => p.trim()).filter(Boolean);
+\s*/).map(p => p.trim()).filter(Boolean);
       const pages = [];
       let currentChunk = '';
       let currentChapter = 'Introduction';
 
       for (const para of paragraphs) {
-        const chapterMatch = para.match(/^(chapitre\s+[^
-:]+|partie\s+[^
-:]+)/i);
+        const chapterMatch = para.match(/^(chapitre\s+[^:]+|partie\s+[^:]+)/i);
         if (chapterMatch && currentChunk.length > 120) {
           pages.push({ chapter: currentChapter, text: currentChunk.trim() });
           currentChunk = para;
