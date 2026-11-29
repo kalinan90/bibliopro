@@ -1146,15 +1146,11 @@ ${book.content}
           currentChapter = chapterMatch[0];
         }
 
-        if ((currentChunk + '
-
-' + para).length > charsPerPage && currentChunk.length > 0) {
+      if ((currentChunk + ' ' + para).length > charsPerPage && currentChunk.length > 0) {
           pages.push({ chapter: currentChapter, text: currentChunk.trim() });
           currentChunk = para;
         } else {
-          currentChunk = currentChunk ? currentChunk + '
-
-' + para : para;
+          currentChunk = currentChunk ? currentChunk + ' ' + para : para;
         }
       }
 
