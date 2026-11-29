@@ -1140,7 +1140,7 @@ ${book.content}
           pages.push({ chapter: currentChapter, text: currentChunk.trim() });
           currentChunk = para;
           currentChapter = chapterMatch[0];
-          continue;
+          continue;}
         }
         if function paginateBookText(text, charsPerPage = 680) {
   const paragraphs = text.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
