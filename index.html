@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BiblioVault — Bibliothèque Numérique & Liseuse</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['"Inter"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            espresso: '#181412',
+            walnut: '#2A221E',
+            parchment: '#FAF6F0',
+            cream: '#F2ECE1',
+            amberleaf: '#B45309',
+            gold: '#D97706',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FAF6F0;
+      color: #181412;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .book-spine {
+      box-shadow: inset 6px 0 12px -4px rgba(0,0,0,0.45), 0 10px 25px -5px rgba(24,20,18,0.16);
+    }
+    .flipbook-shadow {
+      box-shadow: 0 25px 60px -12px rgba(24, 20, 18, 0.28), 0 0 0 1px rgba(24, 20, 18, 0.08);
+    }
+    .center-crease {
+      background: linear-gradient(90deg,
+        rgba(0,0,0,0.0) 0%,
+        rgba(0,0,0,0.06) 44%,
+        rgba(0,0,0,0.22) 50%,
+        rgba(0,0,0,0.06) 56%,
+        rgba(0,0,0,0.0) 100%);
+    }
+    @keyframes pageFlipRight {
+      0% { opacity: 0.35; transform: translateX(18px) scale(0.99); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes pageFlipLeft {
+      0% { opacity: 0.35; transform: translateX(-18px) scale(0.99); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    .animate-flip-right { animation: pageFlipRight 0.28s ease-out; }
+    .animate-flip-left { animation: pageFlipLeft 0.28s ease-out; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Barre supérieure -->
+  <header class="sticky top-0 z-40 bg-[#FAF6F0]/95 backdrop-blur border-b border-stone-200/90">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Logo & Titre -->
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchView('catalog')">
+        <div class="w-10 h-10 rounded-xl bg-espresso text-amber-400 flex items-center justify-center shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-serif text-2xl font-bold tracking-tight text-espresso">BiblioVault</span>
+            <span id="backendBadge" class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full bg-stone-200/80 text-stone-700">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+              Mode Local
+            </span>
+          </div>
+          <p class="text-[11px] text-stone-500 hidden sm:block">Bibliothèque numérique, liseuse & téléchargement contrôlé</p>
+        </div>
+      </div>
+
+      <!-- Navigation principale -->
+      <nav class="flex items-center gap-1 sm:gap-2">
+        <button id="navCatalog" onclick="switchView('catalog')" class="px-3 py-1.5 rounded-lg text-sm font-medium transition bg-espresso text-white">
+          Catalogue
+        </button>
+        <button id="navAdmin" onclick="handleAdminNavClick()" class="px-3 py-1.5 rounded-lg text-sm font-medium transition text-stone-700 hover:bg-stone-200/70 flex items-center gap-1.5">
+          <span>Administration</span>
+          <span id="pendingBadge" class="hidden px-1.5 py-0.2 text-[11px] font-semibold rounded-full bg-amber-600 text-white">0</span>
+        </button>
+        <button id="navApi" onclick="switchView('api')" class="hidden md:inline-flex px-3 py-1.5 rounded-lg text-sm font-medium transition text-stone-700 hover:bg-stone-200/70">
+          API REST
+        </button>
+      </nav>
+
+      <!-- Bouton Connexion / Déconnexion Admin -->
+      <div class="flex items-center gap-2">
+        <div id="adminSessionBox" class="hidden items-center gap-2">
+          <span class="hidden lg:inline text-xs font-medium text-emerald-800 bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-full">
+            Admin connecté
+          </span>
+          <button onclick="logoutAdmin()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-100 transition">
+            Déconnexion
+          </button>
+        </div>
+        <button id="loginOpenBtn" onclick="openAdminLoginModal()" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-amber-700 hover:bg-amber-800 text-white shadow-sm transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <span>Accès Admin</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bandeau d'information Supabase / Mode Local -->
+  <div id="configBanner" class="bg-amber-50/90 border-b border-amber-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold">Stockage actif :</span>
+        <span id="storageModeText">Navigateur (LocalStorage) — prêt pour test immédiat. Connectez Supabase pour partager en ligne avec tous vos utilisateurs.</span>
+      </div>
+      <button onclick="openSupabaseModal()" class="font-semibold underline hover:text-amber-700">
+        Configurer Supabase / Base de données
+      </button>
+    </div>
+  </div>
+
+  <!-- Contenu principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+    <!-- VUE 1 : CATALOGUE -->
+    <section id="viewCatalog" class="space-y-8">
+      <!-- En-tête éditorial & Filtres -->
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-stone-200">
+        <div class="space-y-2 max-w-2xl">
+          <p class="text-xs font-semibold uppercase tracking-widest text-amber-700">Collection & Lecture Interactive</p>
+          <h1 class="font-serif text-4xl sm:text-5xl font-bold text-espresso leading-tight">
+            Lisez au format livre, téléchargez sur accord.
+          </h1>
+          <p class="text-sm sm:text-base text-stone-600">
+            Parcourez les ouvrages disponibles, ouvrez la liseuse à double page ou demandez l'autorisation de téléchargement auprès de l'administrateur.
+          </p>
+        </div>
+
+        <!-- Identité lecteur (pour suivre ses demandes de téléchargement) -->
+        <div class="bg-white border border-stone-200/90 rounded-2xl p-3.5 shadow-xs w-full lg:w-80">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-1.5">
+            Profil Lecteur (suivi des téléchargements)
+          </label>
+          <div class="grid grid-cols-1 gap-2">
+            <input id="readerNameInput" type="text" placeholder="Votre nom complet" oninput="saveReaderProfile()"
+              class="w-full px-3 py-1.5 text-sm rounded-lg border border-stone-200 focus:outline-none focus:border-amber-600 bg-stone-50/60" />
+            <input id="readerEmailInput" type="email" placeholder="Votre e-mail (ex: lecteur@exemple.com)" oninput="saveReaderProfile()"
+              class="w-full px-3 py-1.5 text-sm rounded-lg border border-stone-200 focus:outline-none focus:border-amber-600 bg-stone-50/60" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Barre de recherche & Filtres -->
+      <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div class="relative flex-1 max-w-md">
+          <svg class="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input id="searchInput" type="text" oninput="renderCatalog()" placeholder="Rechercher un titre, auteur, mot-clé..."
+            class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-stone-200 text-sm focus:outline-none focus:border-amber-700" />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2" id="categoryPills"></div>
+      </div>
+
+      <!-- Grille des livres -->
+      <div id="booksGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-7"></div>
+    </section>
+
+    <!-- VUE 2 : LISEUSE INTERACTIVE (FLIPBOOK) -->
+    <section id="viewReader" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-white border border-stone-200 rounded-2xl px-4 py-3 shadow-xs">
+        <button onclick="switchView('catalog')" class="inline-flex items-center gap-2 text-sm font-medium text-stone-700 hover:text-espresso">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          <span>Retour au catalogue</span>
+        </button>
+
+        <div class="text-center">
+          <h2 id="readerBookTitle" class="font-serif text-xl sm:text-2xl font-bold text-espresso"></h2>
+          <p id="readerBookAuthor" class="text-xs text-stone-500"></p>
+        </div>
+
+        <!-- Contrôles de lecture : Thème & Taille police -->
+        <div class="flex items-center gap-2">
+          <div class="inline-flex rounded-lg border border-stone-200 p-0.5 bg-stone-100">
+            <button onclick="setReaderTheme('day')" title="Jour" class="px-2.5 py-1 rounded-md text-xs font-medium bg-white text-stone-900 shadow-2xs" id="themeBtnDay">Jour</button>
+            <button onclick="setReaderTheme('sepia')" title="Sépia" class="px-2.5 py-1 rounded-md text-xs font-medium text-stone-700" id="themeBtnSepia">Sépia</button>
+            <button onclick="setReaderTheme('night')" title="Nuit" class="px-2.5 py-1 rounded-md text-xs font-medium text-stone-700" id="themeBtnNight">Nuit</button>
+          </div>
+          <button onclick="adjustFontSize(-1)" class="w-8 h-8 rounded-lg border border-stone-200 flex items-center justify-center text-sm font-bold hover:bg-stone-100" title="Réduire la police">A-</button>
+          <button onclick="adjustFontSize(1)" class="w-8 h-8 rounded-lg border border-stone-200 flex items-center justify-center text-sm font-bold hover:bg-stone-100" title="Agrandir la police">A+</button>
+        </div>
+      </div>
+
+      <!-- Livre ouvert à double page -->
+      <div id="flipbookStage" class="relative rounded-3xl p-4 sm:p-8 bg-stone-200/70 border border-stone-300/60">
+        <div id="flipbookSpread" class="relative max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 rounded-2xl overflow-hidden flipbook-shadow bg-[#FFFDF9] min-h-[460px] sm:min-h-[540px]">
+          <!-- Ombre centrale de reliure -->
+          <div class="hidden md:block center-crease pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-12 z-10"></div>
+
+          <!-- Page Gauche -->
+          <div id="leftPage" class="p-6 sm:p-10 flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-200/80 select-none">
+            <div>
+              <div class="flex items-center justify-between text-[11px] uppercase tracking-widest opacity-60 mb-4">
+                <span id="leftPageChapter">Chapitre</span>
+                <span id="leftPageNum">Page 1</span>
+              </div>
+              <div id="leftPageBody" class="font-serif leading-relaxed whitespace-pre-line"></div>
+            </div>
+            <div class="pt-6 text-center text-xs opacity-50">— <span id="leftPageFooter">1</span> —</div>
+          </div>
+
+          <!-- Page Droite -->
+          <div id="rightPage" class="p-6 sm:p-10 flex flex-col justify-between select-none">
+            <div>
+              <div class="flex items-center justify-between text-[11px] uppercase tracking-widest opacity-60 mb-4">
+                <span id="rightPageChapter">Suite</span>
+                <span id="rightPageNum">Page 2</span>
+              </div>
+              <div id="rightPageBody" class="font-serif leading-relaxed whitespace-pre-line"></div>
+            </div>
+            <div class="pt-6 text-center text-xs opacity-50">— <span id="rightPageFooter">2</span> —</div>
+          </div>
+        </div>
+
+        <!-- Navigation Pages -->
+        <div class="max-w-5xl mx-auto mt-5 flex items-center justify-between gap-4">
+          <button id="prevSpreadBtn" onclick="turnPage(-1)" class="px-4 py-2.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-300 text-sm font-semibold text-espresso shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+            <span>Page précédente</span>
+          </button>
+
+          <div class="flex-1 max-w-xs text-center">
+            <p id="spreadIndicator" class="text-xs font-medium text-stone-700 mb-1.5"></p>
+            <input id="spreadSlider" type="range" min="0" max="0" value="0" oninput="jumpToSpread(this.value)" class="w-full accent-amber-700 cursor-pointer" />
+          </div>
+
+          <button id="nextSpreadBtn" onclick="turnPage(1)" class="px-4 py-2.5 rounded-xl bg-espresso hover:bg-walnut text-white text-sm font-semibold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2">
+            <span>Page suivante</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VUE 3 : PANNEAU ADMINISTRATEUR -->
+    <section id="viewAdmin" class="hidden space-y-8">
+      <div id="adminLockedNotice" class="bg-white border border-stone-200 rounded-2xl p-8 text-center space-y-4">
+        <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 mx-auto flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+        </div>
+        <h2 class="font-serif text-3xl font-bold text-espresso">Accès Administrateur Protégé</h2>
+        <p class="text-sm text-stone-600 max-w-md mx-auto">
+          Connectez-vous pour ajouter de nouveaux livres, gérer les demandes d'autorisation de téléchargement et contrôler le catalogue.
+        </p>
+        <button onclick="openAdminLoginModal()" class="px-5 py-2.5 rounded-xl bg-espresso text-white text-sm font-semibold hover:bg-walnut transition">
+          Se connecter en tant qu'administrateur
+        </button>
+      </div>
+
+      <div id="adminDashboardContent" class="hidden space-y-8">
+        <!-- Cartes statistiques -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white border border-stone-200 rounded-2xl p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-stone-500">Livres au catalogue</p>
+            <p id="statBooksCount" class="text-3xl font-bold text-espresso mt-1">0</p>
+          </div>
+          <div class="bg-white border border-stone-200 rounded-2xl p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-stone-500">Demandes en attente</p>
+            <p id="statPendingCount" class="text-3xl font-bold text-amber-700 mt-1">0</p>
+          </div>
+          <div class="bg-white border border-stone-200 rounded-2xl p-5">
+            <p class="text-xs font-semibold uppercase tracking-wider text-stone-500">Téléchargements approuvés</p>
+            <p id="statApprovedCount" class="text-3xl font-bold text-emerald-700 mt-1">0</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <!-- Formulaire Ajouter / Modifier un livre -->
+          <div class="lg:col-span-5 bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 id="bookFormTitle" class="font-serif text-2xl font-bold text-espresso">Ajouter un livre</h2>
+              <button id="cancelEditBtn" onclick="resetBookForm()" class="hidden text-xs font-medium text-stone-500 hover:text-espresso underline">
+                Annuler l'édition
+              </button>
+            </div>
+
+            <form id="bookForm" onsubmit="handleBookSubmit(event)" class="space-y-3.5">
+              <input type="hidden" id="editBookId" />
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">Titre du livre *</label>
+                <input id="bookTitle" type="text" required placeholder="Ex: Les Fondements de l'Audit"
+                  class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-amber-700" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">Auteur *</label>
+                  <input id="bookAuthor" type="text" required placeholder="Nom de l'auteur"
+                    class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-amber-700" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-stone-700 mb-1">Catégorie</label>
+                  <input id="bookCategory" type="text" value="Gouvernance & Audit"
+                    class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-amber-700" />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-stone-700 mb-1">Résumé court *</label>
+                <textarea id="bookDesc" rows="2" required placeholder="Présentation brève de l'ouvrage..."
+                  class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-amber-700"></textarea>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="block text-xs font-semibold text-stone-700">Contenu complet (pour la liseuse) *</label>
+                  <label class="text-xs font-semibold text-amber-700 hover:underline cursor-pointer">
+                    Importer .txt / .md
+                    <input type="file" accept=".txt,.md,text/plain" onchange="importTextFile(event)" class="hidden" />
+                  </label>
+                </div>
+                <textarea id="bookContent" rows="7" required placeholder="Saisissez le texte du livre (séparez les chapitres par 'Chapitre ...' si souhaité)..."
+                  class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm font-mono focus:outline-none focus:border-amber-700"></textarea>
+              </div>
+
+              <label class="flex items-center gap-2.5 p-3 rounded-xl bg-stone-50 border border-stone-200/80 cursor-pointer">
+                <input id="bookRequiresApproval" type="checkbox" checked class="w-4 h-4 accent-amber-700 rounded" />
+                <span class="text-xs sm:text-sm font-medium text-stone-800">
+                  Exiger mon autorisation avant tout téléchargement
+                </span>
+              </label>
+
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-espresso hover:bg-walnut text-white text-sm font-semibold transition">
+                Enregistrer dans la bibliothèque
+              </button>
+            </form>
+          </div>
+
+          <!-- Gestion des demandes de téléchargement & Catalogue -->
+          <div class="lg:col-span-7 space-y-6">
+            <!-- Demandes de téléchargement -->
+            <div class="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="font-serif text-2xl font-bold text-espresso">Demandes de téléchargement</h2>
+                <span class="text-xs text-stone-500">Validation immédiate</span>
+              </div>
+              <div id="adminRequestsList" class="space-y-3 max-h-[420px] overflow-y-auto custom-scroll pr-1"></div>
+            </div>
+
+            <!-- Liste rapide des livres pour édition/suppression -->
+            <div class="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
+              <h2 class="font-serif text-2xl font-bold text-espresso">Gérer les ouvrages</h2>
+              <div id="adminBooksList" class="divide-y divide-stone-100"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VUE 4 : DOCUMENTATION & TESTEUR API REST -->
+    <section id="viewApi" class="hidden space-y-6">
+      <div class="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-amber-700">Architecture & Endpoints</p>
+            <h2 class="font-serif text-3xl font-bold text-espresso">API REST BiblioVault</h2>
+          </div>
+          <span class="text-xs font-mono px-3 py-1 rounded-full bg-stone-100 text-stone-700">v1.0 • JSON</span>
+        </div>
+        <p class="text-sm text-stone-600">
+          Voici les routes logiques de l'API. En mode local, elles s'exécutent sur vos données locales ; une fois Supabase connecté, elles correspondent directement à vos tables PostgreSQL (<code class="font-mono bg-stone-100 px-1.5 py-0.5 rounded">books</code> et <code class="font-mono bg-stone-100 px-1.5 py-0.5 rounded">download_requests</code>).
+        </p>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200">
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold mr-2">GET</span>
+            <span>/api/books</span>
+          </div>
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200">
+            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold mr-2">POST</span>
+            <span>/api/books</span>
+          </div>
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200">
+            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold mr-2">POST</span>
+            <span>/api/books/:id/request-download</span>
+          </div>
+          <div class="p-3 rounded-xl bg-stone-50 border border-stone-200">
+            <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-semibold mr-2">PATCH</span>
+            <span>/api/admin/requests/:id</span>
+          </div>
+        </div>
+
+        <div class="space-y-3 pt-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="apiMethodSelect" class="px-3 py-2 rounded-xl border border-stone-200 text-xs font-mono bg-stone-50">
+              <option value="GET_BOOKS">GET /api/books</option>
+              <option value="GET_REQUESTS">GET /api/admin/requests</option>
+            </select>
+            <button onclick="runApiTester()" class="px-4 py-2 rounded-xl bg-espresso text-white text-xs font-semibold hover:bg-walnut">
+              Exécuter la requête
+            </button>
+          </div>
+          <pre id="apiOutputBox" class="p-4 rounded-xl bg-espresso text-stone-100 text-xs font-mono overflow-x-auto max-h-72 custom-scroll">// Cliquez sur "Exécuter la requête" pour inspecter la réponse JSON</pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Connexion Administrateur -->
+  <div id="adminLoginModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-serif text-2xl font-bold text-espresso">Connexion Administrateur</h3>
+        <button onclick="closeAdminLoginModal()" class="text-stone-400 hover:text-stone-700 text-xl leading-none">&times;</button>
+      </div>
+      <p id="loginModalSubtitle" class="text-xs text-stone-600">
+        Mode local : saisissez un mot de passe administrateur (par défaut <code class="font-mono bg-stone-100 px-1 rounded">admin123</code>, modifiable).
+      </p>
+      <form onsubmit="handleAdminLogin(event)" class="space-y-3.5">
+        <div id="adminEmailFieldWrap" class="hidden">
+          <label class="block text-xs font-semibold text-stone-700 mb-1">E-mail administrateur</label>
+          <input id="adminEmailInput" type="email" placeholder="admin@exemple.com"
+            class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-amber-700" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1">Mot de passe</label>
+          <input id="adminPasswordInput" type="password" required placeholder="••••••••"
+            class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-amber-700" />
+        </div>
+        <p id="loginErrorMsg" class="hidden text-xs font-medium text-red-600"></p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-espresso hover:bg-walnut text-white text-sm font-semibold transition">
+          Valider l'accès
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Demande de Téléchargement -->
+  <div id="requestDownloadModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-serif text-2xl font-bold text-espresso">Demande de téléchargement</h3>
+        <button onclick="closeRequestModal()" class="text-stone-400 hover:text-stone-700 text-xl leading-none">&times;</button>
+      </div>
+      <p class="text-xs text-stone-600">
+        Livre concerné : <strong id="reqModalBookTitle" class="text-espresso"></strong>. Votre demande sera transmise à l'administrateur pour validation.
+      </p>
+      <form onsubmit="submitDownloadRequest(event)" class="space-y-3.5">
+        <input type="hidden" id="reqModalBookId" />
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1">Votre nom *</label>
+          <input id="reqNameInput" type="text" required class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1">Votre adresse e-mail *</label>
+          <input id="reqEmailInput" type="email" required class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1">Motif (optionnel)</label>
+          <input id="reqReasonInput" type="text" placeholder="Ex: Lecture hors ligne, recherche..."
+            class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-sm font-semibold transition">
+          Envoyer la demande
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Configuration Supabase -->
+  <div id="supabaseModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between">
+        <h3 class="font-serif text-2xl font-bold text-espresso">Connexion Base de Données (Supabase)</h3>
+        <button onclick="closeSupabaseModal()" class="text-stone-400 hover:text-stone-700 text-xl leading-none">&times;</button>
+      </div>
+      <p class="text-xs text-stone-600 leading-relaxed">
+        Renseignez l'URL et la clé publique (<code class="font-mono bg-stone-100 px-1 rounded">anon</code>) de votre projet Supabase pour synchroniser les livres et les demandes en ligne.
+      </p>
+
+      <form onsubmit="saveSupabaseConfig(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1">Supabase Project URL</label>
+          <input id="sbUrlInput" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co"
+            class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm font-mono" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-stone-700 mb-1">Supabase Anon Key</label>
+          <input id="sbKeyInput" type="text" placeholder="eyJhbGciOiJIUzI1NiIs..."
+            class="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm font-mono" />
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button type="button" onclick="disconnectSupabase()" class="px-3.5 py-2 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50">
+            Revenir au Mode Local
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-espresso text-white text-xs font-semibold hover:bg-walnut">
+            Enregistrer & Connecter
+          </button>
+        </div>
+      </form>
+
+      <details class="pt-2 border-t border-stone-100">
+        <summary class="text-xs font-semibold text-amber-800 cursor-pointer">Voir le script SQL à exécuter dans Supabase</summary>
+        <pre class="mt-2 p-3 rounded-xl bg-stone-900 text-stone-100 text-[11px] font-mono overflow-x-auto">create table if not exists books (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  author text not null,
+  category text default 'Général',
+  description text not null,
+  content text not null,
+  requires_approval boolean default true,
+  created_at timestamptz default now()
+);
+
+create table if not exists download_requests (
+  id uuid primary key default gen_random_uuid(),
+  book_id uuid references books(id) on delete cascade,
+  requester_name text not null,
+  requester_email text not null,
+  reason text,
+  status text default 'pending',
+  created_at timestamptz default now()
+);
+
+alter table books enable row level security;
+alter table download_requests enable row level security;
+
+create policy "Public read books" on books for select using (true);
+create policy "Auth manage books" on books for all using (auth.role() = 'authenticated');
+
+create policy "Public insert requests" on download_requests for insert with check (true);
+create policy "Public read requests" on download_requests for select using (true);
+create policy "Auth update requests" on download_requests for update using (auth.role() = 'authenticated');</pre>
+      </details>
+    </div>
+  </div>
+
+  <!-- Toast de notification -->
+  <div id="toastBox" class="hidden fixed bottom-5 right-5 z-50 bg-espresso text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg border border-white/10"></div>
+
+  <script>
+    // =========================================================================
+    // ÉTAT DE L'APPLICATION & DONNÉES INITIALES
+    // =========================================================================
+    const STORAGE_KEYS = {
+      BOOKS: 'bibliovault_books_v1',
+      REQUESTS: 'bibliovault_requests_v1',
+      READER: 'bibliovault_reader_v1',
+      SB_CONFIG: 'bibliovault_sb_config_v1',
+      LOCAL_ADMIN_AUTH: 'bibliovault_local_admin_v1'
+    };
+
+    const SAMPLE_BOOKS = [
+      {
+        id: 'book-1',
+        title: 'Les Fondements de la Gouvernance & Contrôle Interne',
+        author: 'N. K. Traoré',
+        category: 'Gouvernance & Audit',
+        description: 'Un guide structuré sur la cartographie des risques, les dispositifs de contrôle et la fiabilité de l’information.',
+        requires_approval: true,
+        content: `Chapitre 1 : Architecture du contrôle interne
+
+Une organisation pérenne repose sur un équilibre clair entre stratégie, exécution opérationnelle et maîtrise des risques. Le contrôle interne n’est pas un obstacle à l’action : il sécurise la trajectoire et protège la valeur créée.
+
+Chaque processus clé doit disposer d’objectifs explicites, de responsabilités tracées et de points de vérification proportionnés à l’enjeu.
+
+Chapitre 2 : Traçabilité et preuve d’audit
+
+Une décision sans trace fiable est difficile à défendre lors d’un contrôle. La documentation rigoureuse des autorisations, des validations et des exceptions constitue le socle de la confiance.
+
+Chapitre 3 : Amélioration continue
+
+Les dispositifs évoluent avec les systèmes d’information et les cadres réglementaires. Une revue périodique permet d’anticiper les dérives avant qu’elles ne deviennent critiques.`
+      },
+      {
+        id: 'book-2',
+        title: 'Carnets d’Abidjan : Entre Lagune et Mémoire',
+        author: 'A. Koné',
+        category: 'Littérature & Essais',
+        description: 'Chroniques et réflexions sur le mouvement urbain, la mémoire collective et l’énergie quotidienne.',
+        requires_approval: false,
+        content: `Chapitre 1 : Premières lueurs sur la lagune
+
+Au lever du jour, la lumière glisse sur l’eau calme avant que les premiers bruits de la ville n’emplissent les avenues. Chaque quartier porte un rythme singulier, fait d’échanges rapides et de salutations chaleureuses.
+
+Chapitre 2 : Le temps des ateliers et des marchés
+
+Au cœur des rues animées, les métiers se croisent et se répondent. On y observe l’ingéniosité pratique, la patience des artisans et la vitalité d’une économie toujours en mouvement.`
+      },
+      {
+        id: 'book-3',
+        title: 'Systèmes Numériques & Sécurité des Accès',
+        author: 'S. Diallo',
+        category: 'Technologie',
+        description: 'Principes essentiels d’authentification, de séparation des privilèges et de protection des données.',
+        requires_approval: true,
+        content: `Chapitre 1 : Principe du moindre privilège
+
+N’accorder à un utilisateur ou un service que les droits strictement nécessaires à sa mission réduit considérablement la surface d’exposition en cas de compromission.
+
+Chapitre 2 : Séparer l’interface de la règle métier
+
+Masquer un bouton dans l’interface ne protège pas une ressource. La sécurité effective réside dans le contrôle d’accès côté serveur ou au niveau des politiques de base de données.`
+      }
+    ];
+
+    let state = {
+      books: [],
+      requests: [],
+      selectedCategory: 'Tous',
+      isAdmin: false,
+      sbClient: null,
+      sbConfig: null,
+      readerProfile: { name: '', email: '' },
+      flipbook: {
+        book: null,
+        pages: [],
+        spreadIndex: 0,
+        theme: 'day',
+        fontSize: 18
+      }
+    };
+
+    // =========================================================================
+    // INITIALISATION
+    // =========================================================================
+    async function initApp() {
+      loadReaderProfile();
+      loadSupabaseConfig();
+
+      if (state.sbConfig && state.sbConfig.url && state.sbConfig.key) {
+        await connectSupabase(state.sbConfig.url, state.sbConfig.key, true);
+      } else {
+        loadLocalData();
+        state.isAdmin = localStorage.getItem(STORAGE_KEYS.LOCAL_ADMIN_AUTH) === 'true';
+      }
+
+      updateAuthUI();
+      renderCatalog();
+      renderAdminPanel();
+    }
+
+    function loadLocalData() {
+      const savedBooks = localStorage.getItem(STORAGE_KEYS.BOOKS);
+      if (savedBooks) {
+        state.books = JSON.parse(savedBooks);
+      } else {
+        state.books = [...SAMPLE_BOOKS];
+        localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(state.books));
+      }
+
+      const savedRequests = localStorage.getItem(STORAGE_KEYS.REQUESTS);
+      state.requests = savedRequests ? JSON.parse(savedRequests) : [];
+    }
+
+    function persistLocalData() {
+      localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(state.books));
+      localStorage.setItem(STORAGE_KEYS.REQUESTS, JSON.stringify(state.requests));
+    }
+
+    // =========================================================================
+    // SUPABASE (OPTIONNEL / ACTIVABLE)
+    // =========================================================================
+    function loadSupabaseConfig() {
+      const raw = localStorage.getItem(STORAGE_KEYS.SB_CONFIG);
+      if (raw) {
+        state.sbConfig = JSON.parse(raw);
+        document.getElementById('sbUrlInput').value = state.sbConfig.url || '';
+        document.getElementById('sbKeyInput').value = state.sbConfig.key || '';
+      }
+    }
+
+    function openSupabaseModal() {
+      document.getElementById('supabaseModal').classList.remove('hidden');
+    }
+
+    function closeSupabaseModal() {
+      document.getElementById('supabaseModal').classList.add('hidden');
+    }
+
+    async function saveSupabaseConfig(e) {
+      e.preventDefault();
+      const url = document.getElementById('sbUrlInput').value.trim();
+      const key = document.getElementById('sbKeyInput').value.trim();
+      if (!url || !key) return;
+      state.sbConfig = { url, key };
+      localStorage.setItem(STORAGE_KEYS.SB_CONFIG, JSON.stringify(state.sbConfig));
+      await connectSupabase(url, key, false);
+      closeSupabaseModal();
+    }
+
+    async function disconnectSupabase() {
+      state.sbConfig = null;
+      state.sbClient = null;
+      localStorage.removeItem(STORAGE_KEYS.SB_CONFIG);
+      loadLocalData();
+      state.isAdmin = localStorage.getItem(STORAGE_KEYS.LOCAL_ADMIN_AUTH) === 'true';
+      updateBackendBadge();
+      updateAuthUI();
+      renderCatalog();
+      renderAdminPanel();
+      closeSupabaseModal();
+      showToast('Retour au mode local (navigateur)');
+    }
+
+    async function connectSupabase(url, key, silent) {
+      try {
+        if (!window.supabase) throw new Error('SDK Supabase non chargé');
+        state.sbClient = window.supabase.createClient(url, key);
+        const { data: { session } } = await state.sbClient.auth.getSession();
+        state.isAdmin = Boolean(session && session.user);
+        await fetchFromSupabase();
+        updateBackendBadge();
+        updateAuthUI();
+        renderCatalog();
+        renderAdminPanel();
+        if (!silent) showToast('Connecté à Supabase avec succès');
+      } catch (err) {
+        console.error(err);
+        state.sbClient = null;
+        loadLocalData();
+        updateBackendBadge();
+        if (!silent) showToast('Erreur de connexion Supabase — mode local actif');
+      }
+    }
+
+    async function fetchFromSupabase() {
+      if (!state.sbClient) return;
+      const { data: booksData, error: booksErr } = await state.sbClient
+        .from('books')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!booksErr && booksData) state.books = booksData;
+
+      const { data: reqData, error: reqErr } = await state.sbClient
+        .from('download_requests')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!reqErr && reqData) state.requests = reqData;
+    }
+
+    function updateBackendBadge() {
+      const badge = document.getElementById('backendBadge');
+      const text = document.getElementById('storageModeText');
+      if (state.sbClient) {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span> Supabase Actif';
+        badge.className = 'hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        text.textContent = 'Connecté à Supabase PostgreSQL — les livres et demandes sont partagés en ligne.';
+      } else {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span> Mode Local';
+        badge.className = 'hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full bg-stone-200/80 text-stone-700';
+        text.textContent = 'Navigateur (LocalStorage) — prêt pour test immédiat. Connectez Supabase pour partager en ligne avec tous vos utilisateurs.';
+      }
+    }
+
+    // =========================================================================
+    // NAVIGATION & AUTHENTIFICATION ADMIN
+    // =========================================================================
+    function switchView(viewName) {
+      ['viewCatalog', 'viewReader', 'viewAdmin', 'viewApi'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById('view' + viewName.charAt(0).toUpperCase() + viewName.slice(1)).classList.remove('hidden');
+
+      const navCatalog = document.getElementById('navCatalog');
+      const navAdmin = document.getElementById('navAdmin');
+      const navApi = document.getElementById('navApi');
+
+      [navCatalog, navAdmin, navApi].forEach(btn => {
+        if (!btn) return;
+        btn.className = btn.id === 'navApi'
+          ? 'hidden md:inline-flex px-3 py-1.5 rounded-lg text-sm font-medium transition text-stone-700 hover:bg-stone-200/70'
+          : 'px-3 py-1.5 rounded-lg text-sm font-medium transition text-stone-700 hover:bg-stone-200/70';
+      });
+
+      if (viewName === 'catalog') navCatalog.className = 'px-3 py-1.5 rounded-lg text-sm font-medium transition bg-espresso text-white';
+      if (viewName === 'admin') navAdmin.className = 'px-3 py-1.5 rounded-lg text-sm font-medium transition bg-espresso text-white flex items-center gap-1.5';
+      if (viewName === 'api') navApi.className = 'hidden md:inline-flex px-3 py-1.5 rounded-lg text-sm font-medium transition bg-espresso text-white';
+    }
+
+    function handleAdminNavClick() {
+      switchView('admin');
+      if (!state.isAdmin) {
+        openAdminLoginModal();
+      }
+    }
+
+    function openAdminLoginModal() {
+      document.getElementById('loginErrorMsg').classList.add('hidden');
+      document.getElementById('adminPasswordInput').value = '';
+      if (state.sbClient) {
+        document.getElementById('adminEmailFieldWrap').classList.remove('hidden');
+        document.getElementById('loginModalSubtitle').textContent = 'Authentification Supabase : saisissez l’e-mail et le mot de passe de votre compte administrateur.';
+      } else {
+        document.getElementById('adminEmailFieldWrap').classList.add('hidden');
+        document.getElementById('loginModalSubtitle').innerHTML = 'Mode local : mot de passe par défaut <code class="font-mono bg-stone-100 px-1 rounded">admin123</code>.';
+      }
+      document.getElementById('adminLoginModal').classList.remove('hidden');
+    }
+
+    function closeAdminLoginModal() {
+      document.getElementById('adminLoginModal').classList.add('hidden');
+    }
+
+    async function handleAdminLogin(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('loginErrorMsg');
+      errEl.classList.add('hidden');
+      const password = document.getElementById('adminPasswordInput').value;
+
+      if (state.sbClient) {
+        const email = document.getElementById('adminEmailInput').value.trim();
+        const { data, error } = await state.sbClient.auth.signInWithPassword({ email, password });
+        if (error || !data.user) {
+          errEl.textContent = error ? error.message : 'Identifiants invalides.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        state.isAdmin = true;
+      } else {
+        if (password !== 'admin123') {
+          errEl.textContent = 'Mot de passe incorrect (utilisez "admin123" en mode local).';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        state.isAdmin = true;
+        localStorage.setItem(STORAGE_KEYS.LOCAL_ADMIN_AUTH, 'true');
+      }
+
+      updateAuthUI();
+      renderCatalog();
+      renderAdminPanel();
+      closeAdminLoginModal();
+      showToast('Session administrateur ouverte');
+    }
+
+    async function logoutAdmin() {
+      if (state.sbClient) {
+        await state.sbClient.auth.signOut();
+      }
+      state.isAdmin = false;
+      localStorage.removeItem(STORAGE_KEYS.LOCAL_ADMIN_AUTH);
+      updateAuthUI();
+      renderCatalog();
+      renderAdminPanel();
+      showToast('Déconnecté');
+    }
+
+    function updateAuthUI() {
+      const sessionBox = document.getElementById('adminSessionBox');
+      const loginBtn = document.getElementById('loginOpenBtn');
+      const lockedBox = document.getElementById('adminLockedNotice');
+      const dashBox = document.getElementById('adminDashboardContent');
+
+      if (state.isAdmin) {
+        sessionBox.classList.remove('hidden');
+        sessionBox.classList.add('flex');
+        loginBtn.classList.add('hidden');
+        lockedBox.classList.add('hidden');
+        dashBox.classList.remove('hidden');
+      } else {
+        sessionBox.classList.add('hidden');
+        sessionBox.classList.remove('flex');
+        loginBtn.classList.remove('hidden');
+        lockedBox.classList.remove('hidden');
+        dashBox.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // PROFIL LECTEUR & AUTORISATION DE TÉLÉCHARGEMENT
+    // =========================================================================
+    function loadReaderProfile() {
+      const raw = localStorage.getItem(STORAGE_KEYS.READER);
+      if (raw) {
+        state.readerProfile = JSON.parse(raw);
+        document.getElementById('readerNameInput').value = state.readerProfile.name || '';
+        document.getElementById('readerEmailInput').value = state.readerProfile.email || '';
+      }
+    }
+
+    function saveReaderProfile() {
+      state.readerProfile = {
+        name: document.getElementById('readerNameInput').value.trim(),
+        email: document.getElementById('readerEmailInput').value.trim().toLowerCase()
+      };
+      localStorage.setItem(STORAGE_KEYS.READER, JSON.stringify(state.readerProfile));
+      renderCatalog();
+    }
+
+    function getRequestForBook(bookId) {
+      const email = (state.readerProfile.email || '').trim().toLowerCase();
+      const matches = state.requests.filter(r => r.book_id === bookId && (!email || r.requester_email.toLowerCase() === email));
+      return matches[0] || null;
+    }
+
+    function canDownloadBook(book) {
+      if (state.isAdmin) return true;
+      if (!book.requires_approval) return true;
+      const req = getRequestForBook(book.id);
+      return Boolean(req && req.status === 'approved');
+    }
+
+    function openRequestModal(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      document.getElementById('reqModalBookId').value = book.id;
+      document.getElementById('reqModalBookTitle').textContent = book.title;
+      document.getElementById('reqNameInput').value = state.readerProfile.name || '';
+      document.getElementById('reqEmailInput').value = state.readerProfile.email || '';
+      document.getElementById('reqReasonInput').value = '';
+      document.getElementById('requestDownloadModal').classList.remove('hidden');
+    }
+
+    function closeRequestModal() {
+      document.getElementById('requestDownloadModal').classList.add('hidden');
+    }
+
+    async function submitDownloadRequest(e) {
+      e.preventDefault();
+      const bookId = document.getElementById('reqModalBookId').value;
+      const name = document.getElementById('reqNameInput').value.trim();
+      const email = document.getElementById('reqEmailInput').value.trim().toLowerCase();
+      const reason = document.getElementById('reqReasonInput').value.trim();
+
+      state.readerProfile = { name, email };
+      localStorage.setItem(STORAGE_KEYS.READER, JSON.stringify(state.readerProfile));
+      document.getElementById('readerNameInput').value = name;
+      document.getElementById('readerEmailInput').value = email;
+
+      const newReq = {
+        id: state.sbClient ? undefined : 'req-' + Date.now(),
+        book_id: bookId,
+        requester_name: name,
+        requester_email: email,
+        reason,
+        status: 'pending',
+        created_at: new Date().toISOString()
+      };
+
+      if (state.sbClient) {
+        const { data, error } = await state.sbClient.from('download_requests').insert([newReq]).select().single();
+        if (error) return showToast('Erreur lors de l’envoi de la demande');
+        state.requests.unshift(data);
+      } else {
+        state.requests.unshift(newReq);
+        persistLocalData();
+      }
+
+      closeRequestModal();
+      renderCatalog();
+      renderAdminPanel();
+      showToast('Demande envoyée à l’administrateur');
+    }
+
+    function downloadBookFile(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      if (!canDownloadBook(book)) {
+        return showToast('Téléchargement non autorisé pour ce livre');
+      }
+
+      const fileContent =
+`============================================================
+${book.title.toUpperCase()}
+Auteur : ${book.author}
+Catégorie : ${book.category}
+============================================================
+
+${book.description}
+
+------------------------------------------------------------
+
+${book.content}
+`;
+      const blob = new Blob([fileContent], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const slug = book.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      a.href = url;
+      a.download = `${slug || 'livre'}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Téléchargement de "${book.title}" lancé`);
+    }
+
+    // =========================================================================
+    // RENDU DU CATALOGUE
+    // =========================================================================
+    function renderCatalog() {
+      const categories = ['Tous', ...new Set(state.books.map(b => b.category || 'Général'))];
+      const pillsContainer = document.getElementById('categoryPills');
+      pillsContainer.innerHTML = categories.map(cat => {
+        const active = state.selectedCategory === cat;
+        return `<button onclick="selectCategory('${escapeJs(cat)}')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+          active ? 'bg-espresso text-white' : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-100'
+        }">${escapeHtml(cat)}</button>`;
+      }).join('');
+
+      const query = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const filtered = state.books.filter(book => {
+        const matchCat = state.selectedCategory === 'Tous' || (book.category || 'Général') === state.selectedCategory;
+        const matchQuery = !query ||
+          book.title.toLowerCase().includes(query) ||
+          book.author.toLowerCase().includes(query) ||
+          book.description.toLowerCase().includes(query);
+        return matchCat && matchQuery;
+      });
+
+      const grid = document.getElementById('booksGrid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white border border-stone-200 rounded-2xl p-10 text-center text-sm text-stone-500">Aucun livre ne correspond à votre recherche.</div>`;
+        return;
+      }
+
+      const coverPalettes = [
+        'from-stone-900 via-stone-800 to-amber-950 text-amber-50',
+        'from-amber-950 via-stone-900 to-stone-800 text-amber-100',
+        'from-emerald-950 via-stone-900 to-stone-800 text-emerald-50',
+        'from-slate-900 via-stone-800 to-stone-900 text-slate-100'
+      ];
+
+      grid.innerHTML = filtered.map((book, idx) => {
+        const palette = coverPalettes[idx % coverPalettes.length];
+        const allowed = canDownloadBook(book);
+        const existingReq = getRequestForBook(book.id);
+
+        let downloadBtnHtml = '';
+        if (allowed) {
+          downloadBtnHtml = `
+            <button onclick="downloadBookFile('${book.id}')" class="w-full py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              <span>Télécharger</span>
+            </button>`;
+        } else if (existingReq && existingReq.status === 'pending') {
+          downloadBtnHtml = `
+            <button disabled class="w-full py-2 px-3 rounded-xl bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold cursor-not-allowed">
+              Demande en attente
+            </button>`;
+        } else if (existingReq && existingReq.status === 'rejected') {
+          downloadBtnHtml = `
+            <button onclick="openRequestModal('${book.id}')" class="w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-semibold transition">
+              Refusée • Redemander
+            </button>`;
+        } else {
+          downloadBtnHtml = `
+            <button onclick="openRequestModal('${book.id}')" class="w-full py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300/80 text-xs font-semibold transition">
+              Demander l'accès
+            </button>`;
+        }
+
+        return `
+          <article class="bg-white border border-stone-200/90 rounded-2xl overflow-hidden flex flex-col justify-between hover:border-stone-300 transition shadow-2xs">
+            <div>
+              <!-- Couverture reliée -->
+              <div class="bg-gradient-to-br ${palette} p-6 book-spine relative">
+                <div class="flex items-center justify-between gap-2 mb-6">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-2xs">
+                    ${escapeHtml(book.category || 'Général')}
+                  </span>
+                  <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                    book.requires_approval ? 'bg-amber-500/25 text-amber-200' : 'bg-emerald-500/25 text-emerald-200'
+                  }">
+                    ${book.requires_approval ? 'Sur autorisation' : 'Téléchargement libre'}
+                  </span>
+                </div>
+                <h3 class="font-serif text-2xl font-bold leading-snug line-clamp-2 min-h-[3.5rem]">${escapeHtml(book.title)}</h3>
+                <p class="text-xs opacity-80 mt-2 font-medium">${escapeHtml(book.author)}</p>
+              </div>
+
+              <!-- Résumé -->
+              <div class="p-5">
+                <p class="text-sm text-stone-600 line-clamp-3 leading-relaxed">${escapeHtml(book.description)}</p>
+              </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="px-5 pb-5 pt-2 grid grid-cols-2 gap-2.5">
+              <button onclick="openFlipbook('${book.id}')" class="w-full py-2 px-3 rounded-xl bg-espresso hover:bg-walnut text-white text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+                <span>Lire le livre</span>
+              </button>
+              ${downloadBtnHtml}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function selectCategory(cat) {
+      state.selectedCategory = cat;
+      renderCatalog();
+    }
+
+    // =========================================================================
+    // LISEUSE INTERACTIVE SOUS FORME DE LIVRE (FLIPBOOK)
+    // =========================================================================
+    function paginateBookText(text, charsPerPage = 680) {
+      const paragraphs = text.split(/
+\s*
+/).map(p => p.trim()).filter(Boolean);
+      const pages = [];
+      let currentChunk = '';
+      let currentChapter = 'Introduction';
+
+      for (const para of paragraphs) {
+        const chapterMatch = para.match(/^(chapitre\s+[^
+:]+|partie\s+[^
+:]+)/i);
+        if (chapterMatch && currentChunk.length > 120) {
+          pages.push({ chapter: currentChapter, text: currentChunk.trim() });
+          currentChunk = para;
+          currentChapter = chapterMatch[0];
+          continue;
+        }
+        if (chapterMatch) {
+          currentChapter = chapterMatch[0];
+        }
+
+        if ((currentChunk + '
+
+' + para).length > charsPerPage && currentChunk.length > 0) {
+          pages.push({ chapter: currentChapter, text: currentChunk.trim() });
+          currentChunk = para;
+        } else {
+          currentChunk = currentChunk ? currentChunk + '
+
+' + para : para;
+        }
+      }
+
+      if (currentChunk.trim()) {
+        pages.push({ chapter: currentChapter, text: currentChunk.trim() });
+      }
+
+      if (pages.length === 0) {
+        pages.push({ chapter: 'Livre', text: 'Contenu vide.' });
+      }
+      if (pages.length % 2 !== 0) {
+        pages.push({ chapter: 'Fin', text: '— Fin de l’ouvrage —' });
+      }
+      return pages;
+    }
+
+    function openFlipbook(bookId, direction = 0) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      state.flipbook.book = book;
+      const charsPerPage = state.flipbook.fontSize > 20 ? 520 : state.flipbook.fontSize < 17 ? 800 : 680;
+      state.flipbook.pages = paginateBookText(book.content, charsPerPage);
+      state.flipbook.spreadIndex = 0;
+
+      document.getElementById('readerBookTitle').textContent = book.title;
+      document.getElementById('readerBookAuthor').textContent = `${book.author} • ${book.category || 'Général'}`;
+
+      switchView('reader');
+      renderFlipbookSpread(direction);
+    }
+
+    function renderFlipbookSpread(direction = 0) {
+      const { pages, spreadIndex, theme, fontSize } = state.flipbook;
+      const totalSpreads = Math.ceil(pages.length / 2);
+      const safeIndex = Math.max(0, Math.min(spreadIndex, totalSpreads - 1));
+      state.flipbook.spreadIndex = safeIndex;
+
+      const leftIdx = safeIndex * 2;
+      const rightIdx = leftIdx + 1;
+      const leftPageData = pages[leftIdx] || { chapter: '', text: '' };
+      const rightPageData = pages[rightIdx] || { chapter: '', text: '' };
+
+      const spreadEl = document.getElementById('flipbookSpread');
+      spreadEl.classList.remove('animate-flip-right', 'animate-flip-left');
+      void spreadEl.offsetWidth;
+      if (direction > 0) spreadEl.classList.add('animate-flip-right');
+      if (direction < 0) spreadEl.classList.add('animate-flip-left');
+
+      // Thème
+      const leftEl = document.getElementById('leftPage');
+      const rightEl = document.getElementById('rightPage');
+      spreadEl.classList.remove('bg-[#FFFDF9]', 'bg-[#F4ECD8]', 'bg-[#1C1917]');
+      leftEl.classList.remove('text-stone-900', 'text-amber-100', 'border-stone-200/80', 'border-stone-800');
+      rightEl.classList.remove('text-stone-900', 'text-amber-100');
+
+      if (theme === 'sepia') {
+        spreadEl.classList.add('bg-[#F4ECD8]');
+        leftEl.classList.add('text-stone-900', 'border-stone-300/70');
+        rightEl.classList.add('text-stone-900');
+      } else if (theme === 'night') {
+        spreadEl.classList.add('bg-[#1C1917]');
+        leftEl.classList.add('text-amber-100', 'border-stone-800');
+        rightEl.classList.add('text-amber-100');
+      } else {
+        spreadEl.classList.add('bg-[#FFFDF9]');
+        leftEl.classList.add('text-stone-900', 'border-stone-200/80');
+        rightEl.classList.add('text-stone-900');
+      }
+
+      const leftBody = document.getElementById('leftPageBody');
+      const rightBody = document.getElementById('rightPageBody');
+      leftBody.style.fontSize = `${fontSize}px`;
+      rightBody.style.fontSize = `${fontSize}px`;
+
+      document.getElementById('leftPageChapter').textContent = leftPageData.chapter;
+      document.getElementById('rightPageChapter').textContent = rightPageData.chapter;
+      document.getElementById('leftPageNum').textContent = `Page ${leftIdx + 1}`;
+      document.getElementById('rightPageNum').textContent = `Page ${rightIdx + 1}`;
+      document.getElementById('leftPageFooter').textContent = leftIdx + 1;
+      document.getElementById('rightPageFooter').textContent = rightIdx + 1;
+      leftBody.textContent = leftPageData.text;
+      rightBody.textContent = rightPageData.text;
+
+      document.getElementById('prevSpreadBtn').disabled = safeIndex === 0;
+      document.getElementById('nextSpreadBtn').disabled = safeIndex >= totalSpreads - 1;
+
+      const slider = document.getElementById('spreadSlider');
+      slider.max = Math.max(0, totalSpreads - 1);
+      slider.value = safeIndex;
+
+      document.getElementById('spreadIndicator').textContent =
+        `Double page ${safeIndex + 1} / ${totalSpreads} (Pages ${leftIdx + 1}–${rightIdx + 1} sur ${pages.length})`;
+    }
+
+    function turnPage(delta) {
+      state.flipbook.spreadIndex += delta;
+      renderFlipbookSpread(delta);
+    }
+
+    function jumpToSpread(val) {
+      const next = Number(val);
+      const dir = next >= state.flipbook.spreadIndex ? 1 : -1;
+      state.flipbook.spreadIndex = next;
+      renderFlipbookSpread(dir);
+    }
+
+    function setReaderTheme(theme) {
+      state.flipbook.theme = theme;
+      ['day', 'sepia', 'night'].forEach(t => {
+        const btn = document.getElementById('themeBtn' + t.charAt(0).toUpperCase() + t.slice(1));
+        btn.className = t === theme
+          ? 'px-2.5 py-1 rounded-md text-xs font-medium bg-white text-stone-900 shadow-2xs'
+          : 'px-2.5 py-1 rounded-md text-xs font-medium text-stone-700';
+      });
+      renderFlipbookSpread(0);
+    }
+
+    function adjustFontSize(delta) {
+      state.flipbook.fontSize = Math.max(15, Math.min(24, state.flipbook.fontSize + delta));
+      if (state.flipbook.book) {
+        const currentRatio = state.flipbook.pages.length > 2
+          ? state.flipbook.spreadIndex / Math.max(1, Math.ceil(state.flipbook.pages.length / 2) - 1)
+          : 0;
+        const charsPerPage = state.flipbook.fontSize > 20 ? 520 : state.flipbook.fontSize < 17 ? 800 : 680;
+        state.flipbook.pages = paginateBookText(state.flipbook.book.content, charsPerPage);
+        const newTotal = Math.max(1, Math.ceil(state.flipbook.pages.length / 2));
+        state.flipbook.spreadIndex = Math.round(currentRatio * (newTotal - 1));
+        renderFlipbookSpread(0);
+      }
+    }
+
+    // =========================================================================
+    // ADMINISTRATION : AJOUT, MODIFICATION, SUPPRESSION & VALIDATION DEMANDES
+    // =========================================================================
+    function renderAdminPanel() {
+      const pending = state.requests.filter(r => r.status === 'pending');
+      const approved = state.requests.filter(r => r.status === 'approved');
+
+      document.getElementById('statBooksCount').textContent = state.books.length;
+      document.getElementById('statPendingCount').textContent = pending.length;
+      document.getElementById('statApprovedCount').textContent = approved.length;
+
+      const badge = document.getElementById('pendingBadge');
+      if (pending.length > 0 && state.isAdmin) {
+        badge.textContent = pending.length;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      // Liste des demandes
+      const reqList = document.getElementById('adminRequestsList');
+      if (state.requests.length === 0) {
+        reqList.innerHTML = `<p class="text-sm text-stone-500 py-4 text-center">Aucune demande de téléchargement pour le moment.</p>`;
+      } else {
+        reqList.innerHTML = state.requests.map(req => {
+          const book = state.books.find(b => b.id === req.book_id);
+          const bookTitle = book ? book.title : 'Livre supprimé';
+          const statusStyle = req.status === 'approved'
+            ? 'bg-emerald-100 text-emerald-800'
+            : req.status === 'rejected'
+              ? 'bg-rose-100 text-rose-800'
+              : 'bg-amber-100 text-amber-900';
+          const statusLabel = req.status === 'approved'
+            ? 'Approuvée'
+            : req.status === 'rejected'
+              ? 'Refusée'
+              : 'En attente';
+
+          return `
+            <div class="p-4 rounded-xl border border-stone-200/90 bg-stone-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold text-sm text-espresso">${escapeHtml(req.requester_name)}</span>
+                  <span class="text-xs text-stone-500">(${escapeHtml(req.requester_email)})</span>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${statusStyle}">${statusLabel}</span>
+                </div>
+                <p class="text-xs font-medium text-amber-900">Livre : ${escapeHtml(bookTitle)}</p>
+                ${req.reason ? `<p class="text-xs text-stone-600 italic">« ${escapeHtml(req.reason)} »</p>` : ''}
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button onclick="decideRequest('${req.id}', 'approved')" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition">
+                  Autoriser
+                </button>
+                <button onclick="decideRequest('${req.id}', 'rejected')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold transition">
+                  Refuser
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Liste des livres pour édition / suppression
+      const booksList = document.getElementById('adminBooksList');
+      booksList.innerHTML = state.books.map(book => `
+        <div class="py-3 flex items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-semibold text-espresso">${escapeHtml(book.title)}</p>
+            <p class="text-xs text-stone-500">${escapeHtml(book.author)} • ${book.requires_approval ? 'Autorisation requise' : 'Libre'}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="editBook('${book.id}')" class="px-2.5 py-1 rounded-lg border border-stone-200 text-xs font-medium text-stone-700 hover:bg-stone-50">
+              Modifier
+            </button>
+            <button onclick="deleteBook('${book.id}')" class="px-2.5 py-1 rounded-lg border border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50">
+              Supprimer
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function decideRequest(requestId, status) {
+      if (!state.isAdmin) return showToast('Connexion administrateur requise');
+      if (state.sbClient) {
+        const { error } = await state.sbClient.from('download_requests').update({ status }).eq('id', requestId);
+        if (error) return showToast('Erreur lors de la mise à jour');
+      }
+      const target = state.requests.find(r => r.id === requestId);
+      if (target) target.status = status;
+      persistLocalData();
+      renderAdminPanel();
+      renderCatalog();
+      showToast(status === 'approved' ? 'Téléchargement autorisé' : 'Demande refusée');
+    }
+
+    function importTextFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('bookContent').value = e.target.result;
+        if (!document.getElementById('bookTitle').value) {
+          document.getElementById('bookTitle').value = file.name.replace(/\.(txt|md)$/i, '');
+        }
+        showToast('Fichier importé dans l’éditeur');
+      };
+      reader.readAsText(file);
+    }
+
+    function editBook(bookId) {
+      const book = state.books.find(b => b.id === bookId);
+      if (!book) return;
+      document.getElementById('editBookId').value = book.id;
+      document.getElementById('bookTitle').value = book.title;
+      document.getElementById('bookAuthor').value = book.author;
+      document.getElementById('bookCategory').value = book.category || 'Général';
+      document.getElementById('bookDesc').value = book.description;
+      document.getElementById('bookContent').value = book.content;
+      document.getElementById('bookRequiresApproval').checked = Boolean(book.requires_approval);
+      document.getElementById('bookFormTitle').textContent = 'Modifier le livre';
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetBookForm() {
+      document.getElementById('bookForm').reset();
+      document.getElementById('editBookId').value = '';
+      document.getElementById('bookRequiresApproval').checked = true;
+      document.getElementById('bookFormTitle').textContent = 'Ajouter un livre';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+    }
+
+    async function handleBookSubmit(e) {
+      e.preventDefault();
+      if (!state.isAdmin) return showToast('Connexion administrateur requise');
+
+      const existingId = document.getElementById('editBookId').value;
+      const payload = {
+        title: document.getElementById('bookTitle').value.trim(),
+        author: document.getElementById('bookAuthor').value.trim(),
+        category: document.getElementById('bookCategory').value.trim() || 'Général',
+        description: document.getElementById('bookDesc').value.trim(),
+        content: document.getElementById('bookContent').value.trim(),
+        requires_approval: document.getElementById('bookRequiresApproval').checked
+      };
+
+      if (state.sbClient) {
+        if (existingId) {
+          const { data, error } = await state.sbClient.from('books').update(payload).eq('id', existingId).select().single();
+          if (error) return showToast('Erreur lors de la modification');
+          state.books = state.books.map(b => b.id === existingId ? data : b);
+        } else {
+          const { data, error } = await state.sbClient.from('books').insert([payload]).select().single();
+          if (error) return showToast('Erreur lors de l’ajout');
+          state.books.unshift(data);
+        }
+      } else {
+        if (existingId) {
+          state.books = state.books.map(b => b.id === existingId ? { ...b, ...payload } : b);
+        } else {
+          state.books.unshift({
+            id: 'book-' + Date.now(),
+            ...payload,
+            created_at: new Date().toISOString()
+          });
+        }
+        persistLocalData();
+      }
+
+      resetBookForm();
+      renderCatalog();
+      renderAdminPanel();
+      showToast(existingId ? 'Livre mis à jour' : 'Nouveau livre ajouté');
+    }
+
+    async function deleteBook(bookId) {
+      if (!state.isAdmin) return showToast('Connexion administrateur requise');
+      if (!confirm('Supprimer définitivement ce livre du catalogue ?')) return;
+
+      if (state.sbClient) {
+        const { error } = await state.sbClient.from('books').delete().eq('id', bookId);
+        if (error) return showToast('Erreur lors de la suppression');
+      }
+      state.books = state.books.filter(b => b.id !== bookId);
+      state.requests = state.requests.filter(r => r.book_id !== bookId);
+      persistLocalData();
+      renderCatalog();
+      renderAdminPanel();
+      showToast('Livre supprimé');
+    }
+
+    // =========================================================================
+    // TESTEUR API REST
+    // =========================================================================
+    function runApiTester() {
+      const mode = document.getElementById('apiMethodSelect').value;
+      const out = document.getElementById('apiOutputBox');
+      if (mode === 'GET_BOOKS') {
+        out.textContent = JSON.stringify({
+          status: 200,
+          source: state.sbClient ? 'supabase' : 'localStorage',
+          count: state.books.length,
+          data: state.books.map(({ content, ...meta }) => ({ ...meta, content_preview: content.slice(0, 80) + '...' }))
+        }, null, 2);
+      } else if (mode === 'GET_REQUESTS') {
+        if (!state.isAdmin) {
+          out.textContent = JSON.stringify({ status: 401, error: 'Authentification administrateur requise' }, null, 2);
+          return;
+        }
+        out.textContent = JSON.stringify({
+          status: 200,
+          count: state.requests.length,
+          data: state.requests
+        }, null, 2);
+      }
+    }
+
+    // =========================================================================
+    // UTILITAIRES
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function escapeJs(str) {
+      return String(str || '').replace(/\/g, '\\').replace(/'/g, "\'");
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
