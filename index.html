@@ -141,7 +141,7 @@
 
     <!-- VUE 1 : CATALOGUE -->
     <section id="viewCatalog" class="space-y-8">
-      <!-- En-tête éditorial & Filtres -->
+      <!-- En-tête éditorial & Profil Lecteur -->
       <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-stone-200">
         <div class="space-y-2 max-w-2xl">
           <p class="text-xs font-semibold uppercase tracking-widest text-amber-700">Collection & Lecture Interactive</p>
@@ -180,8 +180,100 @@
         <div class="flex flex-wrap items-center gap-2" id="categoryPills"></div>
       </div>
 
-      <!-- Grille des livres -->
-      <div id="booksGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-7"></div>
+      <!-- Grille principale : Livres (Gauche) + Widgets Météo & Calendrier (Droite) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <!-- Grille des livres -->
+        <div id="booksGrid" class="lg:col-span-8 xl:col-span-9 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-7"></div>
+
+        <!-- Colonne latérale : Météo & Calendrier -->
+        <aside class="lg:col-span-4 xl:col-span-3 space-y-6">
+          
+          <!-- WIDGET MÉTÉO -->
+          <div class="bg-gradient-to-br from-espresso via-walnut to-stone-900 text-parchment rounded-2xl p-5 shadow-sm border border-stone-800 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold uppercase tracking-widest text-amber-400">Météo Locale</span>
+              <button onclick="useGeolocationWeather()" title="Utiliser ma position actuelle" class="text-[11px] px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-stone-200 transition flex items-center gap-1">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>Ma position</span>
+              </button>
+            </div>
+
+            <!-- Recherche rapide de ville -->
+            <form onsubmit="searchWeatherCity(event)" class="flex gap-1.5">
+              <input id="weatherCityInput" type="text" placeholder="Changer de ville..." 
+                class="w-full px-3 py-1.5 rounded-lg bg-white/10 border border-white/15 text-xs text-white placeholder-stone-400 focus:outline-none focus:border-amber-400" />
+              <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition">
+                OK
+              </button>
+            </form>
+
+            <!-- Affichage météo -->
+            <div id="weatherDisplay" class="pt-1">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 id="weatherCityName" class="font-serif text-2xl font-bold text-white">Abidjan</h3>
+                  <p id="weatherCondition" class="text-xs text-stone-300 mt-0.5">Chargement...</p>
+                </div>
+                <div id="weatherIcon" class="text-4xl">☀️</div>
+              </div>
+              <div class="mt-4 pt-3 border-t border-white/10 flex items-end justify-between">
+                <div>
+                  <span id="weatherTemp" class="text-3xl font-bold text-amber-400">--°C</span>
+                </div>
+                <div class="text-right text-[11px] text-stone-300 space-y-0.5">
+                  <p id="weatherHumidity">Humidité : --%</p>
+                  <p id="weatherWind">Vent : -- km/h</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- WIDGET CALENDRIER -->
+          <div class="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-widest text-amber-700">Agenda & Repères</p>
+                <h3 id="calendarMonthYear" class="font-serif text-xl font-bold text-espresso capitalize mt-0.5"></h3>
+              </div>
+              <div class="flex items-center gap-1">
+                <button onclick="changeCalendarMonth(-1)" title="Mois précédent" class="w-7 h-7 rounded-lg border border-stone-200 hover:bg-stone-100 flex items-center justify-center text-stone-700">
+                  &lsaquo;
+                </button>
+                <button onclick="resetCalendarToday()" title="Aujourd'hui" class="px-2 h-7 rounded-lg border border-stone-200 hover:bg-stone-100 text-[11px] font-semibold text-stone-700">
+                  Auj.
+                </button>
+                <button onclick="changeCalendarMonth(1)" title="Mois suivant" class="w-7 h-7 rounded-lg border border-stone-200 hover:bg-stone-100 flex items-center justify-center text-stone-700">
+                  &rsaquo;
+                </button>
+              </div>
+            </div>
+
+            <!-- En-têtes jours de la semaine -->
+            <div class="grid grid-cols-7 text-center text-[11px] font-semibold text-stone-400">
+              <span>Lun</span>
+              <span>Mar</span>
+              <span>Mer</span>
+              <span>Jeu</span>
+              <span>Ven</span>
+              <span>Sam</span>
+              <span>Dim</span>
+            </div>
+
+            <!-- Grille des jours -->
+            <div id="calendarDaysGrid" class="grid grid-cols-7 gap-1 text-center text-xs"></div>
+
+            <!-- Date sélectionnée -->
+            <div class="pt-3 border-t border-stone-100 flex items-center justify-between text-xs">
+              <span class="text-stone-500">Date sélectionnée :</span>
+              <span id="calendarSelectedLabel" class="font-semibold text-espresso"></span>
+            </div>
+          </div>
+
+        </aside>
+      </div>
     </section>
 
     <!-- VUE 2 : LISEUSE INTERACTIVE (FLIPBOOK) -->
@@ -645,6 +737,10 @@ Masquer un bouton dans l’interface ne protège pas une ressource. La sécurit�
         spreadIndex: 0,
         theme: 'day',
         fontSize: 18
+      },
+      calendar: {
+        viewDate: new Date(),
+        selectedDate: new Date()
       }
     };
 
@@ -665,8 +761,155 @@ Masquer un bouton dans l’interface ne protège pas une ressource. La sécurit�
       updateAuthUI();
       renderCatalog();
       renderAdminPanel();
+      renderCalendar();
+      fetchWeather(5.3600, -4.0083, 'Abidjan'); // Météo par défaut sur Abidjan
     }
 
+    // =========================================================================
+    // WIDGET MÉTÉO (OPEN-METEO API - GRATUIT SANS CLÉ)
+    // =========================================================================
+    function getWeatherDescription(code) {
+      const codes = {
+        0: { label: 'Ciel dégagé', icon: '☀️' },
+        1: { label: 'Principalement dégagé', icon: '🌤️' },
+        2: { label: 'Partiellement nuageux', icon: '⛅' },
+        3: { label: 'Couvert', icon: '☁️' },
+        45: { label: 'Brouillard', icon: '🌫️' },
+        48: { label: 'Brouillard givrant', icon: '🌫️' },
+        51: { label: 'Bruine légère', icon: '🌦️' },
+        53: { label: 'Bruine modérée', icon: '🌦️' },
+        55: { label: 'Bruine dense', icon: '🌧️' },
+        61: { label: 'Pluie légère', icon: '🌧️' },
+        63: { label: 'Pluie modérée', icon: '🌧️' },
+        65: { label: 'Forte pluie', icon: '⛈️' },
+        80: { label: 'Averses légères', icon: '🌦️' },
+        81: { label: 'Averses modérées', icon: '🌧️' },
+        82: { label: 'Averses violentes', icon: '⛈️' },
+        95: { label: 'Orage', icon: '⛈️' }
+      };
+      return codes[code] || { label: 'Variable', icon: '🌤️' };
+    }
+
+    async function fetchWeather(lat, lon, cityName) {
+      document.getElementById('weatherCityName').textContent = cityName;
+      document.getElementById('weatherCondition').textContent = 'Actualisation...';
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const current = data.current;
+        const info = getWeatherDescription(current.weather_code);
+
+        document.getElementById('weatherTemp').textContent = `${Math.round(current.temperature_2m)}°C`;
+        document.getElementById('weatherCondition').textContent = info.label;
+        document.getElementById('weatherIcon').textContent = info.icon;
+        document.getElementById('weatherHumidity').textContent = `Humidité : ${current.relative_humidity_2m}%`;
+        document.getElementById('weatherWind').textContent = `Vent : ${Math.round(current.wind_speed_10m)} km/h`;
+      } catch (err) {
+        document.getElementById('weatherCondition').textContent = 'Météo indisponible hors ligne';
+      }
+    }
+
+    async function searchWeatherCity(e) {
+      e.preventDefault();
+      const input = document.getElementById('weatherCityInput');
+      const query = input.value.trim();
+      if (!query) return;
+
+      try {
+        const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=fr&format=json`;
+        const res = await fetch(geoUrl);
+        const data = await res.json();
+        if (!data.results || data.results.length === 0) {
+          return showToast('Ville introuvable');
+        }
+        const place = data.results[0];
+        input.value = '';
+        await fetchWeather(place.latitude, place.longitude, place.name);
+      } catch (err) {
+        showToast('Erreur de recherche météo');
+      }
+    }
+
+    function useGeolocationWeather() {
+      if (!navigator.geolocation) {
+        return showToast('Géolocalisation non supportée par votre navigateur');
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => fetchWeather(pos.coords.latitude, pos.coords.longitude, 'Position actuelle'),
+        () => showToast('Accès à la position refusé')
+      );
+    }
+
+    // =========================================================================
+    // WIDGET CALENDRIER INTERACTIF
+    // =========================================================================
+    function renderCalendar() {
+      const viewDate = state.calendar.viewDate;
+      const selected = state.calendar.selectedDate;
+      const today = new Date();
+
+      const year = viewDate.getFullYear();
+      const month = viewDate.getMonth();
+
+      const monthLabel = viewDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+      document.getElementById('calendarMonthYear').textContent = monthLabel;
+
+      const firstDay = new Date(year, month, 1);
+      // Lundi = 0 ... Dimanche = 6
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+      const grid = document.getElementById('calendarDaysGrid');
+      let cells = '';
+
+      for (let i = 0; i < startOffset; i++) {
+        cells += `<span></span>`;
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
+        const isSelected = day === selected.getDate() && month === selected.getMonth() && year === selected.getFullYear();
+
+        let btnClass = 'h-8 w-8 mx-auto rounded-lg flex items-center justify-center font-medium transition ';
+        if (isSelected) {
+          btnClass += 'bg-espresso text-white font-bold shadow-2xs';
+        } else if (isToday) {
+          btnClass += 'bg-amber-100 text-amber-900 font-bold border border-amber-300';
+        } else {
+          btnClass += 'text-stone-700 hover:bg-stone-100';
+        }
+
+        cells += `<button type="button" onclick="selectCalendarDate(${year}, ${month}, ${day})" class="${btnClass}">${day}</button>`;
+      }
+
+      grid.innerHTML = cells;
+      document.getElementById('calendarSelectedLabel').textContent = selected.toLocaleDateString('fr-FR', {
+        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
+      });
+    }
+
+    function changeCalendarMonth(delta) {
+      const d = state.calendar.viewDate;
+      state.calendar.viewDate = new Date(d.getFullYear(), d.getMonth() + delta, 1);
+      renderCalendar();
+    }
+
+    function selectCalendarDate(year, month, day) {
+      state.calendar.selectedDate = new Date(year, month, day);
+      renderCalendar();
+    }
+
+    function resetCalendarToday() {
+      const now = new Date();
+      state.calendar.viewDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      state.calendar.selectedDate = now;
+      renderCalendar();
+    }
+
+    // =========================================================================
+    // STOCKAGE LOCAL & SUPABASE
+    // =========================================================================
     function loadLocalData() {
       const savedBooks = localStorage.getItem(STORAGE_KEYS.BOOKS);
       if (savedBooks) {
@@ -685,9 +928,6 @@ Masquer un bouton dans l’interface ne protège pas une ressource. La sécurit�
       localStorage.setItem(STORAGE_KEYS.REQUESTS, JSON.stringify(state.requests));
     }
 
-    // =========================================================================
-    // SUPABASE (OPTIONNEL / ACTIVABLE)
-    // =========================================================================
     function loadSupabaseConfig() {
       const raw = localStorage.getItem(STORAGE_KEYS.SB_CONFIG);
       if (raw) {
